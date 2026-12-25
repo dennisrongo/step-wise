@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="172 172 680 680">
+  <!-- macOS menu bar template: shape only, macOS supplies the colour. -->
+  <defs>
+    <!-- cuts the arch between ball and heel -->
+    <mask id="arch" maskUnits="userSpaceOnUse" x="-150" y="-260" width="300" height="520">
+      <path fill="#fff" d="M-150-260h300v520h-300z"/>
+      <path stroke="#000" stroke-width="46" d="M-140 46L140 78"/>
+    </mask>
+    <path id="sole" mask="url(#arch)" d="M4-204C62-204 90-146 87-78C85-22 58 8 55 58C53 94 62 118 60 150C58 186 34 204 4 204C-28 204-50 184-52 150C-54 112-49 84-56 44C-64-6-84-48-83-100C-81-162-48-204 4-204Z"/>
+  </defs>
+  <g fill="#000">
+    <use href="#sole" transform="translate(372 600) rotate(14) scale(-1.14 1.14)"/>
+    <use href="#sole" transform="translate(652 424) rotate(14) scale(1.14)"/>
+  </g>
+</svg>
