@@ -1,9 +1,10 @@
 # Releasing stepwise
 
-**macOS leads, Windows follows.** The macOS flow (below) owns the version bump and
-creates the GitHub release with its changelog notes; the
-[Windows flow](#releasing-the-windows-app) then merges its installer into that
-same release. Commits are [signed/Verified](#verified-commits) on both machines.
+**macOS leads, Windows and Linux follow.** The macOS flow (below) owns the version
+bump and creates the GitHub release with its changelog notes; the
+[Windows](#releasing-the-windows-app) and [Linux](#releasing-the-linux-app) flows
+then merge their packages into that same release, in either order. Commits are
+[signed/Verified](#verified-commits) on every machine.
 
 ## Releasing the macOS app
 
@@ -13,8 +14,7 @@ warnings.
 
 > This app is distributed as a **direct download (DMG)**, signed with a
 > **Developer ID Application** certificate and **notarized** by Apple. It is
-> *not* sandboxed and is *not* intended for the Mac App Store (it reads
-> `~/.claude` and `~/.zai` directly, which the App Store sandbox forbids).
+> *not* sandboxed and is *not* intended for the Mac App Store.
 
 ---
 
@@ -25,7 +25,7 @@ warnings.
 | Apple Developer Program membership | https://developer.apple.com ($99/yr) |
 | **Developer ID Application** certificate in your login keychain | Xcode → Settings → Accounts → Manage Certificates → **+** → *Developer ID Application*. Verify with `security find-identity -v -p codesigning` |
 | Xcode command-line tools (`notarytool`, `stapler`) | `xcode-select --install` |
-| Notarization credentials | App-specific password **or** an App Store Connect API key (see below) |
+| Notarization credentials | A `notarytool` keychain profile, an app-specific password **or** an App Store Connect API key (see below) |
 
 This machine already has the cert:
 
@@ -35,12 +35,18 @@ Developer ID Application: Lean Code Automation LLC (PMNAQBZ3KN)
 
 ### Notarization credentials — pick one
 
-**Option A — Apple ID + app-specific password (simplest)**
+**A keychain profile (preferred: no password in a file)**
+1. `xcrun notarytool store-credentials notarytool --apple-id <apple id> --team-id PMNAQBZ3KN`
+2. Set `APPLE_KEYCHAIN_PROFILE=notarytool` in `.env`. Tauri doesn't know such profiles, so
+   `release-mac.sh` notarizes and staples after the build, then packs and signs the
+   update again, because the ticket has to be inside it.
+
+**Apple ID + app-specific password**
 1. Go to https://appleid.apple.com → *Sign-In & Security* → *App-Specific Passwords*.
 2. Generate one (e.g. labelled `stepwise-notarize`).
 3. Put it in `.env` as `APPLE_PASSWORD`, with `APPLE_ID` and `APPLE_TEAM_ID` (`PMNAQBZ3KN`).
 
-**Option B — App Store Connect API key**
+**App Store Connect API key**
 1. App Store Connect → *Users and Access* → *Integrations* → *App Store Connect API* → generate a key.
 2. Download the `.p8` (one-time) and note the **Issuer ID** and **Key ID**.
 3. Set `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH` in `.env`.
@@ -74,7 +80,9 @@ Under the hood Tauri:
 - **staples** the notarization ticket so the app validates offline.
 
 > **First run:** macOS may prompt *"codesign wants to sign using key …"*. Click
-> **Always Allow** so future builds don't block.
+> **Always Allow** so future builds don't block. Over ssh the keychain is locked and
+> signing fails (`errSecInternalComponent`): put the command in a `.command` file and
+> start it with `open -a Terminal <file>`.
 
 The script builds a **universal** binary by default (Intel + Apple Silicon).
 Artifacts land under the target triple:
@@ -110,7 +118,8 @@ warning.
 
 ## 5. Publishing an auto-update
 
-The app checks for updates on launch (`src/hooks/useUpdater.ts`) against:
+The app looks for updates 10 seconds after it starts and then every 6 hours
+(`src-tauri/src/update.rs`), at:
 
 ```
 https://github.com/dennisrongo/step-wise/releases/latest/download/latest.json
@@ -123,40 +132,51 @@ at build time via `TAURI_SIGNING_PRIVATE_KEY` in `.env` (a path or the key
 contents — the build ignores the `*_PATH` variant). **Back this key up** — losing
 it means existing installs can never auto-update again.
 
+The version is part of the signature (`requireSignedVersion` in `tauri.conf.json`),
+so an old package can't be passed off as a new one. `tauri build` takes care of that;
+a signature made by hand needs `tauri signer sign --app-version <version>`.
+
 To ship an update:
 
 1. Bump `version` in **`package.json`**, **`package-lock.json`** (top-level +
    `packages.""`), **`src-tauri/Cargo.toml`**, **`src-tauri/Cargo.lock`**, and
    **`src-tauri/tauri.conf.json`** (keep all five in sync — `tauri.conf.json` is the
-   value shown in the app and written into `latest.json`). Commit (signed — see
-   [Verified commits](#verified-commits)).
-2. Run **`./scripts/release-mac.sh --publish`**. This signs + notarizes, produces
+   value shown in the app and written into `latest.json`).
+2. Write **`releases/<version>.md`**: what's new, for people who use the app. One
+   sentence, then `## New`, `## Improved` or `## Fixed` with points like
+   `- **Title** — text`. The app shows it under *What's new* and when it offers the
+   version, and the GitHub release starts with it. The build stops without the file,
+   and a test checks its form.
+3. [Prove that updating works](#prove-that-updating-works), then commit (signed — see
+   [Verified commits](#verified-commits)) and push.
+4. Run **`./scripts/release-mac.sh --publish`**. This signs + notarizes, produces
    the updater payload, **merges** the `darwin-*` entries into the tracked
-   `updater/latest.json` (via `scripts/merge-manifest.mjs`), **generates release
-   notes from the commit log** since the previous tag, then creates the GitHub
+   `updater/latest.json` (via `scripts/merge-manifest.mjs`), writes the **release
+   notes** (what's new, then the commits since the previous tag), then creates the GitHub
    release `vX.Y.Z` (or refreshes notes + re-uploads if it exists) and verifies the
    public endpoint returns HTTP 200.
-3. **Commit `updater/latest.json`** (it now holds the mac signatures) and push.
+5. **Commit `updater/latest.json`** (it now holds the mac signatures) and push.
    This is the cross-machine source of truth — the Windows build pulls it to learn
    the mac signatures and merge `windows-x86_64` into the same version.
+6. Release [Windows](#releasing-the-windows-app) and [Linux](#releasing-the-linux-app).
+   Until a system is in the manifest, its apps hear nothing of the new version.
 
 That's it — no hand-edited manifest. Running without `--publish` does everything
 except touch GitHub, leaving the artifacts + `updater/latest.json` for you to
 upload manually.
 
 > **Why a tracked `updater/latest.json`?** There is one `latest.json` per release
-> but two build machines (this Mac + a Windows PC). The merge helper is
+> but several build machines. The merge helper is
 > *version-aware*: building the **same** version keeps the other platform's
 > signatures; a **new** version starts fresh (so a stale prior-version entry never
-> points installs at an old payload). macOS leads; Windows follows — see
-> [Releasing the Windows app](#releasing-the-windows-app).
+> points installs at an old payload). macOS leads.
 
 The generated manifest looks like:
 
 ```json
 {
   "version": "X.Y.Z",
-  "notes": "Stepwise X.Y.Z",
+  "notes": "<releases/X.Y.Z.md>",
   "pub_date": "2026-06-17T00:00:00Z",
   "platforms": {
     "darwin-aarch64": {
@@ -175,9 +195,24 @@ The generated manifest looks like:
 > not `darwin-universal` — so list both keys. A universal payload satisfies both,
 > so they share one signature + URL.
 
-Installed apps poll `latest.json`, and when its `version` is newer than the
-running build they show the in-app **"Update & restart"** banner. The current
-version is shown at the bottom of the app's **Settings** tab.
+When its `version` is newer than the running build, the app offers it: once by itself
+as the panel opens, and from then on with a line at the bottom of the panel and in the
+tray menu. Versions up to 0.2.0 only look when someone presses the button in Settings.
+
+### Prove that updating works
+
+Both use a name, an id and a key of their own, so an installed Stepwise isn't touched.
+
+| | What it does | Where |
+| --- | --- | --- |
+| `node scripts/check-update.mjs` | Everything up to "Restart now" in the real app: offline, nothing new, a broken download, a changed file, an old file under a new number, once per version | Windows |
+| `node scripts/try-update.mjs` | Builds 1.0.0 and 1.0.1 with the release script, installs the first and lets it update itself | Every system |
+
+`try-update.mjs` needs `APPLE_SIGNING_IDENTITY` and `APPLE_KEYCHAIN_PROFILE` on a Mac
+(`TARGET=aarch64-apple-darwin` makes it faster), and a screen and passwordless `sudo` on Linux.
+
+A debug build (`npx tauri build --debug`) takes another address and key from
+`STEPWISE_UPDATES` and `STEPWISE_UPDATES_KEY`. `tauri dev` never looks for updates.
 
 > **Repo must stay public** for the updater endpoint and DMG links to resolve —
 > private-repo release assets 404 for unauthenticated downloads.
@@ -251,6 +286,40 @@ src-tauri/target/release/bundle/nsis/
 
 ---
 
+## Releasing the Linux app
+
+Linux **follows** an existing macOS release under the same rules as Windows: no
+version bump, no release of its own, notes left untouched. It builds an
+`.AppImage` and a `.deb`, signs both with the shared updater key, and merges them
+into `updater/latest.json`. Driven by `scripts/release-linux.sh`.
+
+### One-time prerequisites (Linux machine)
+
+| Need | How |
+| --- | --- |
+| Node + npm, Rust | https://rustup.rs |
+| Tauri system packages | `sudo apt install libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev pkg-config xdg-utils file` |
+| `gh` authenticated (to publish) | `gh auth status` |
+| `.env` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `TAURI_SIGNING_PRIVATE_KEY` + password: the same values as the Mac |
+
+Build on the **oldest distro you want to support** (Ubuntu 22.04 is the oldest
+with WebKitGTK 4.1): packages need at least the glibc they were built with.
+
+### Steps
+
+1. `git pull origin main`, for the version bump and the other platforms' signatures.
+2. **`bash scripts/release-linux.sh`**: builds, signs and merges the manifest
+   locally. Install a package and check it.
+3. **`bash scripts/release-linux.sh --publish`**: the same, then uploads both
+   packages, their `.sig` files and `latest.json` into the existing `v<VERSION>` release.
+4. Commit + push `updater/latest.json`.
+
+The updater looks for an entry matching how the app was installed before it falls
+back to the plain one, so there are two: `linux-x86_64-deb` for `.deb` installs and
+`linux-x86_64` for the AppImage. Updating a `.deb` install asks for the user's password.
+
+---
+
 ## Verified commits
 
 The "Verified" badge on GitHub commits comes from **signed commits** — separate
@@ -288,4 +357,5 @@ own web-flow key automatically.
 | Notarization stuck `In Progress` | Apple's queue; `notarytool` polls until done. Check `xcrun notarytool history` with your creds. |
 | App opens but quits immediately on another Mac | Almost always missing notarization/staple, or an entitlement the binary actually needs — read the notary log: `xcrun notarytool log <submission-id>`. |
 | Build fails: *signing private key not set* | `createUpdaterArtifacts` is on, so a build needs `TAURI_SIGNING_PRIVATE_KEY` in `.env` (the updater key, not the Apple cert). |
-| Update banner never appears | `latest.json` `version` must be **newer** than the installed app, and its `signature` must be the exact contents of the matching `.sig`. |
+| No update is offered | `latest.json` `version` must be **newer** than the installed app, have an entry for the system, and its `signature` must be the exact contents of the matching `.sig`. An app that was never connected to Google doesn't look by itself. |
+| "What arrived isn't the real update" | The signature is from another key, or was made without `--app-version`. |

@@ -25,14 +25,14 @@
 //     --platforms darwin-aarch64,darwin-x86_64 \
 //     --sig-file "path/to/Stepwise.app.tar.gz.sig" \
 //     --url "https://github.com/.../v0.3.0/Stepwise.app.tar.gz" \
-//     [--notes "Stepwise 0.3.0"]
+//     [--notes "What is new"]   (default: releases/<version>.md, which the app shows)
 //
 // --sig <base64 string> may be used instead of --sig-file.
 // All listed --platforms share the one signature + url (e.g. a universal mac
 // payload satisfies both darwin arches).
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 function parseArgs(argv) {
   const out = {};
@@ -63,9 +63,11 @@ const manifestPath = args.manifest || "updater/latest.json";
 const version = args.version;
 const platformsArg = args.platforms;
 const url = args.url;
-const notes = args.notes || (version ? `Stepwise ${version}` : undefined);
 
 if (!version) die("--version is required");
+const notesFile = join(import.meta.dirname, "../releases", `${version}.md`);
+if (!args.notes && !existsSync(notesFile)) die(`${notesFile} is missing: it says what's new.`);
+const notes = args.notes || readFileSync(notesFile, "utf8").replaceAll("\r\n", "\n");
 if (!platformsArg) die("--platforms is required (comma-separated, e.g. windows-x86_64)");
 if (!url) die("--url is required");
 

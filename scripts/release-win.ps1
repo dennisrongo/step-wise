@@ -72,9 +72,11 @@ function Has-Command($name) { return [bool](Get-Command $name -ErrorAction Silen
 #   * Windows PowerShell 5.1 silently DROPS empty-string args to native commands,
 #     so `-p ""` would vanish (the file then gets eaten as the password). For an
 #     empty password we run the signer from a temp .cmd, where "" survives.
+# The version becomes part of the signature: the app refuses an update without it,
+# or with another one (requireSignedVersion in tauri.conf.json).
 # Returns the CLI output; the caller checks $LASTEXITCODE.
 function Invoke-SignerSign {
-  param([string]$Key, [string]$Password, [string]$File)
+  param([string]$Key, [string]$Password, [string]$AppVersion, [string]$File)
   $keyArgs = if (Test-Path -LiteralPath $Key -ErrorAction SilentlyContinue) { @('-f', $Key) } else { @('-k', $Key) }
   $savedK = [Environment]::GetEnvironmentVariable('TAURI_SIGNING_PRIVATE_KEY', 'Process')
   $savedP = [Environment]::GetEnvironmentVariable('TAURI_SIGNING_PRIVATE_KEY_PATH', 'Process')
@@ -83,11 +85,11 @@ function Invoke-SignerSign {
   try {
     if ([string]::IsNullOrEmpty($Password)) {
       $bat = Join-Path ([System.IO.Path]::GetTempPath()) ("relwin-sign-{0}.cmd" -f $PID)
-      $line = 'npx --no-install tauri signer sign {0} "{1}" -p "" "{2}"' -f $keyArgs[0], $keyArgs[1], $File
+      $line = 'npx --no-install tauri signer sign {0} "{1}" -p "" --app-version {2} "{3}"' -f $keyArgs[0], $keyArgs[1], $AppVersion, $File
       Set-Content -LiteralPath $bat -Value @('@echo off', $line) -Encoding ascii
       try { return (& cmd /c $bat 2>&1) } finally { Remove-Item -LiteralPath $bat -ErrorAction SilentlyContinue }
     } else {
-      return (& npx --no-install tauri signer sign @keyArgs -p $Password "$File" 2>&1)
+      return (& npx --no-install tauri signer sign @keyArgs -p $Password --app-version $AppVersion "$File" 2>&1)
     }
   } finally {
     [Environment]::SetEnvironmentVariable('TAURI_SIGNING_PRIVATE_KEY', $savedK, 'Process')
@@ -109,6 +111,9 @@ function Add-Check {
 
 function Invoke-Preflight {
   param([bool]$ForPublish)
+  # A gap has to become a line in the list. With 'Stop', Windows PowerShell ends
+  # the script as soon as a program here writes to its error stream.
+  $ErrorActionPreference = 'Continue'
   $script:Checks = @()
   # Items needed to PUBLISH are FAIL only when publishing; WARN on a dry run.
   $pubSev = if ($ForPublish) { 'FAIL' } else { 'WARN' }
@@ -165,7 +170,7 @@ function Invoke-Preflight {
     $probe = Join-Path ([System.IO.Path]::GetTempPath()) ("relwin-signprobe-{0}.txt" -f $PID)
     Set-Content -LiteralPath $probe -Value 'probe' -Encoding ascii
     try {
-      $out = Invoke-SignerSign -Key $key -Password $pw -File $probe
+      $out = Invoke-SignerSign -Key $key -Password $pw -AppVersion 0.0.0 -File $probe
       if ($LASTEXITCODE -eq 0) {
         Add-Check 'Updater key can sign' 'OK' 'signs non-interactively'
       } else {
@@ -315,7 +320,7 @@ if ($fails -gt 0) {
 # --- Read version (owned by macOS) + repo ------------------------------------
 $Version = (Get-Content 'src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
 $Tag = "v$Version"
-$Repo = (gh repo view --json nameWithOwner -q .nameWithOwner 2>$null)
+$Repo = & { $ErrorActionPreference = 'Continue'; gh repo view --json nameWithOwner -q .nameWithOwner 2>$null }
 if (-not $Repo) { $Repo = 'dennisrongo/step-wise' }
 $ManifestPath = 'updater/latest.json'
 
@@ -371,7 +376,7 @@ Assert-LastExit 'bsdtar (stored zip)'
 
 $SignKey = $env:TAURI_SIGNING_PRIVATE_KEY
 $SignPw  = $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD; if ($null -eq $SignPw) { $SignPw = '' }
-$signOut = Invoke-SignerSign -Key $SignKey -Password $SignPw -File $ZipPath
+$signOut = Invoke-SignerSign -Key $SignKey -Password $SignPw -AppVersion $Version -File $ZipPath
 if ($LASTEXITCODE -ne 0) { Write-Host ($signOut | Out-String); Die 'tauri signer sign failed.' }
 
 $Zip = Get-Item -LiteralPath $ZipPath
