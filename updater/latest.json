@@ -1,19 +1,15 @@
 {
-  "version": "0.2.0",
-  "notes": "Stepwise 0.2.0",
-  "pub_date": "2026-06-21T17:54:21Z",
+  "version": "0.3.0",
+  "notes": "# Stepwise 0.3.0\n\nA clearer panel, a version for Linux, and updates that come to you.\n\n## New\n- **Updates in the app** — Stepwise looks for new versions by itself, shows what's new and installs one when you say so.\n- **Linux** — the same panel as a `.deb` or an AppImage, with today's steps in the tray menu.\n- **Launch at login** — it starts quietly in the tray when you sign in. Switch it off in Settings, or in your system's startup list.\n\n## Improved\n- **A new look** — steps, the hours of your day, four metrics and the last week, easier to read in light and in dark.\n- **A new icon** — in the menu bar, the taskbar and the app list.\n\n## Fixed\n- **Opening Stepwise twice** — starting it again now brings up the panel.\n",
+  "pub_date": "2026-12-25T08:08:41Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQTRaQ3BnMVhoRnhkSjJsR3AxV0JoRzNNY21nV0ZPOU0vT0NrQjJzQk1PSG4wK0J6VUZGREZVQnR5aytHb0s2T3BsN0RjUDVGRlBUWXlaRmhiWkRsaDl5SE9nMDdNVHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzgyMDYzNjE4CWZpbGU6U3RlcHdpc2UuYXBwLnRhci5negpHamZwN3FFNHh1aEhoUVZFOWM4akZvcGR3d0hHdUJEVlB2ZkZubnRwY20zd3V6dXFVYktiaHBKbnNJRTcrZ0FUNzhZR1RFR21JeWE3SGNVYVczUXNDdz09Cg==",
-      "url": "https://github.com/dennisrongo/step-wise/releases/download/v0.2.0/Stepwise.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQTRaQ3BnMVhoRnowNSt6R1E3NEQ2ZXpzSFJJeHJ6NUdrbnk1bDQ2czYzdHAvSDdkaVdTSzZVYXN3ZmdpM1A0anNxOEhzV0wrbm0yY3RvWXA1MDFaa0tqNXU2engwK0E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTg2MTIxCWZpbGU6U3RlcHdpc2UuYXBwLnRhci5negl2ZXJzaW9uOjAuMy4wCm5zU3NMUzFKYlZ5Q2FqdTdxY0UxZzYrMklLM3BxRUxzaFpiRmt3N2Y0M1ZWb1VsUVpNM3VQdVRYKzJXQUkrdGVHUitLQmIvbnpnUkZ3cUpscUV3QkFBPT0K",
+      "url": "https://github.com/dennisrongo/step-wise/releases/download/v0.3.0/Stepwise.app.tar.gz"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQTRaQ3BnMVhoRnhkSjJsR3AxV0JoRzNNY21nV0ZPOU0vT0NrQjJzQk1PSG4wK0J6VUZGREZVQnR5aytHb0s2T3BsN0RjUDVGRlBUWXlaRmhiWkRsaDl5SE9nMDdNVHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzgyMDYzNjE4CWZpbGU6U3RlcHdpc2UuYXBwLnRhci5negpHamZwN3FFNHh1aEhoUVZFOWM4akZvcGR3d0hHdUJEVlB2ZkZubnRwY20zd3V6dXFVYktiaHBKbnNJRTcrZ0FUNzhZR1RFR21JeWE3SGNVYVczUXNDdz09Cg==",
-      "url": "https://github.com/dennisrongo/step-wise/releases/download/v0.2.0/Stepwise.app.tar.gz"
-    },
-    "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQTRaQ3BnMVhoRjJXWUl0dTBZZmphbWsySzl5b29BSW9WbmJlVG1HN09SYVNpMUlNN1M4aExVWlc4bFlHZUU2MmdETlM1SVNWR244VTR0SGRPUXZuWmVFeW5nYzlXaVFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzgyMDY0NDYxCWZpbGU6U3RlcHdpc2VfMC4yLjBfeDY0LXNldHVwLm5zaXMuemlwCmNaOS9jUXIzSXpOV1NPVFMxWjEwV3Y3Z1hJcHE4TWYzMW5LZ0xoZGdTVE1nSTRJcG00QzBDekN3em9uWnhrTkNheXp0M0h5a1dZcG95aXZmeFpPM0JnPT0K",
-      "url": "https://github.com/dennisrongo/step-wise/releases/download/v0.2.0/Stepwise_0.2.0_x64-setup.nsis.zip"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSQTRaQ3BnMVhoRnowNSt6R1E3NEQ2ZXpzSFJJeHJ6NUdrbnk1bDQ2czYzdHAvSDdkaVdTSzZVYXN3ZmdpM1A0anNxOEhzV0wrbm0yY3RvWXA1MDFaa0tqNXU2engwK0E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTg2MTIxCWZpbGU6U3RlcHdpc2UuYXBwLnRhci5negl2ZXJzaW9uOjAuMy4wCm5zU3NMUzFKYlZ5Q2FqdTdxY0UxZzYrMklLM3BxRUxzaFpiRmt3N2Y0M1ZWb1VsUVpNM3VQdVRYKzJXQUkrdGVHUitLQmIvbnpnUkZ3cUpscUV3QkFBPT0K",
+      "url": "https://github.com/dennisrongo/step-wise/releases/download/v0.3.0/Stepwise.app.tar.gz"
     }
   }
 }
