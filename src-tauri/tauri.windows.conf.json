@@ -4,6 +4,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Stepwise",
         "width": 360,
         "height": 660,

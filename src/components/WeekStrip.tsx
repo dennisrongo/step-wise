@@ -1,44 +1,51 @@
+import type { CSSProperties } from "react";
 import type { WeekSummary } from "../types";
+import { nf } from "../format";
 
-// Last 7 days. Today carries a small accent dot; the selected day's bar is the
-// accent. Selecting a day swaps the hero + cards (handled by the parent).
+// Last 7 days against the goal: the dashed line is the goal, and days that
+// reached it are solid. Selecting a day swaps the hero + metrics.
 export function WeekStrip({
   week,
   selected,
   onSelect,
-  interactive = true,
 }: {
   week: WeekSummary;
   selected: number;
   onSelect: (i: number) => void;
-  interactive?: boolean;
 }) {
-  const max = Math.max(1, ...week.days.map((d) => d.steps));
+  const goal = week.days[week.days.length - 1]?.goal ?? 0;
+  const max = Math.max(1, goal, ...week.days.map((d) => d.steps));
+  const met = week.days.filter((d) => d.steps >= d.goal).length;
   return (
-    <div className="sw-sec">
-      <div className="sw-sec-label">
-        <span>LAST 7 DAYS</span>
+    <section className="sw-card sw-week-card">
+      <div className="sw-week-head">
+        Last 7 days
+        <span>
+          Goal reached on {met} of {week.days.length}
+        </span>
       </div>
       <div className="sw-week">
-        {week.days.map((d, i) => {
-          const height = Math.max(4, Math.round((d.steps / max) * 42));
-          const cls = `sw-day${i === selected ? " sel" : ""}${d.isToday ? " today" : ""}`;
-          return (
-            <button
-              key={d.date}
-              className={cls}
-              onClick={interactive ? () => onSelect(i) : undefined}
-              disabled={!interactive}
-              aria-label={`${d.label}, ${d.steps.toLocaleString()} steps`}
-            >
-              <div className="sw-day-track">
-                <div className="sw-day-bar" style={{ height }} />
-              </div>
-              <div className="sw-day-lbl">{d.label}</div>
-            </button>
-          );
-        })}
+        <div className="sw-goal-line" style={{ "--goal": goal / max } as CSSProperties} />
+        {week.days.map((d, i) => (
+          <button
+            key={d.date}
+            type="button"
+            className={`sw-day${i === selected ? " sel" : ""}${d.steps >= d.goal ? " met" : ""}`}
+            onClick={() => onSelect(i)}
+            aria-pressed={i === selected}
+            aria-label={`${d.isToday ? "Today" : d.label}, ${nf(d.steps)} steps`}
+            title={`${nf(d.steps)} steps`}
+          >
+            <div className="sw-day-track">
+              <div
+                className="sw-day-bar"
+                style={{ height: `${(d.steps / max) * 100}%` }}
+              />
+            </div>
+            <div className="sw-day-lbl">{d.label}</div>
+          </button>
+        ))}
       </div>
-    </div>
+    </section>
   );
 }

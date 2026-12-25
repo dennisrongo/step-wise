@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { DaySummary } from "../types";
 import { nf, toGo } from "../format";
+import { HourlyBars } from "./HourlyBars";
 import { Ring } from "./Ring";
 
 // Count up to `target` over ~700ms with an ease-out curve.
 function useCountUp(target: number): number {
   // Start at 0 so the count animates up on mount (and on each re-open, since
-  // the dashboard is re-keyed when the window regains focus).
+  // the dashboard is re-keyed when the panel is opened).
   const [value, setValue] = useState(0);
   const fromRef = useRef(0);
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setValue(target);
+      return;
+    }
     const from = fromRef.current;
     const start = performance.now();
     let raf = 0;
@@ -28,17 +33,17 @@ function useCountUp(target: number): number {
 
 export function Hero({ day }: { day: DaySummary }) {
   const count = useCountUp(day.steps);
-  const { lead, tail } = toGo(day);
   return (
-    <div className="sw-hero">
-      <Ring pct={day.steps / day.goal}>
-        <div className="sw-steps">{nf(count)}</div>
-        <div className="sw-steps-label">STEPS</div>
-      </Ring>
-      <div className="sw-togo">
-        {lead && <b>{lead}</b>}
-        {tail}
+    <section className="sw-card sw-hero">
+      <div className="sw-hero-top">
+        <div>
+          <div className="sw-steps">{nf(count)}</div>
+          <div className="sw-steps-sub">of {nf(day.goal)} steps</div>
+          <div className={`sw-togo${day.steps >= day.goal ? " done" : ""}`}>{toGo(day)}</div>
+        </div>
+        <Ring pct={day.steps / day.goal} size={104} stroke={11} />
       </div>
-    </div>
+      {day.steps > 0 && <HourlyBars day={day} />}
+    </section>
   );
 }

@@ -18,8 +18,11 @@ initTheme();
 if (isWindows) document.documentElement.classList.add("win");
 
 // The hover popover loads this same bundle in a separate window; render the
-// compact glance there instead of the full app.
-const isHover = isTauriReady() && getCurrentWindow().label === "hover";
+// compact glance there instead of the full app. (`?window=hover` in a browser.)
+const label = isTauriReady()
+  ? getCurrentWindow().label
+  : new URLSearchParams(location.search).get("window");
+const isHover = label === "hover";
 
 const root = document.getElementById("app");
 if (!root) throw new Error("Stepwise: #app root not found");

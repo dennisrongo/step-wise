@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -8,8 +8,10 @@ import { fitWindowHeight } from "../platform";
 import { REFRESH_MS } from "../refreshInterval";
 import { DEMO_STATUS, DEMO_WEEK } from "../mockData";
 import { getGoal } from "../goal";
-import { nf, toGo } from "../format";
+import { fmtSleep, nf, toGo } from "../format";
 import type { DaySummary, SyncStatus, WeekSummary } from "../types";
+import { ActiveIcon, DistanceIcon, HeartIcon, MoonIcon } from "./icons";
+import { Ring } from "./Ring";
 
 // Must match HOVER_WIDTH in tray.rs — Rust anchors the window's right edge to
 // the tray icon, so the width stays fixed while we fit the height here.
@@ -58,7 +60,7 @@ export function HoverPopover() {
         timer = undefined;
       }
     };
-    // Refresh every 30s, but only while the glance is actually shown — polling
+    // Refresh on a timer, but only while the glance is actually shown — polling
     // starts on `hover-show` and stops on `hover-hide`, so a hidden glance uses
     // no bandwidth.
     const start = () => {
@@ -91,19 +93,9 @@ export function HoverPopover() {
   return (
     <div className="hover-root" ref={rootRef}>
       <div className="pop">
-        <div className="pop-head">
-          <span className="pop-name">Stepwise</span>
-          <span className="pop-sync">
-            {reconnect ? (
-              <>
-                <span className="sync-dot warn" /> Not connected
-              </>
-            ) : (
-              <>
-                <span className="sync-dot" /> Synced {status?.lastSyncedLabel ?? "—"}
-              </>
-            )}
-          </span>
+        <div className="sw-status">
+          <span className={`sw-dot${reconnect ? " warn" : ""}`} />
+          {reconnect ? "Not connected" : `Synced ${status?.lastSyncedLabel ?? "—"}`}
         </div>
         <PopBody reconnect={reconnect} today={today} />
       </div>
@@ -112,87 +104,71 @@ export function HoverPopover() {
 }
 
 function PopBody({ reconnect, today }: { reconnect: boolean; today: DaySummary | null }) {
-  if (reconnect) return <div className="pop-note">Open Stepwise to reconnect Google Health.</div>;
+  if (reconnect) return <div className="pop-note">Open Stepwise to connect Google Health.</div>;
   if (!today) return <div className="pop-note">Reading today's activity…</div>;
-
-  const zero = today.steps === 0;
-  const { lead, tail } = toGo(today);
-  const pct = Math.round(Math.min(today.steps / today.goal, 1) * 100);
 
   return (
     <>
       <div className="pop-hero">
-        <MiniRing pct={today.steps / today.goal} show={!zero}>
-          <div className="ring-steps">{nf(today.steps)}</div>
-          <div className="ring-label">STEPS</div>
-        </MiniRing>
-        <div className="pop-togo">
-          {zero ? (
-            "No steps yet today"
-          ) : (
-            <>
-              {lead && <b>{lead}</b>}
-              {tail} · {pct}%
-            </>
-          )}
+        <div>
+          <div className="sw-steps">{nf(today.steps)}</div>
+          <div className="sw-steps-sub">of {nf(today.goal)} steps</div>
+          <div className={`sw-togo${today.steps >= today.goal ? " done" : ""}`}>{toGo(today)}</div>
         </div>
+        <Ring pct={today.steps / today.goal} size={76} stroke={8} />
       </div>
       <div className="pop-metrics">
-        <Metric label="HR" value={today.restingHr != null ? String(today.restingHr) : "—"} />
         <Metric
+          hue="hr"
+          label="Resting heart rate"
+          icon={<HeartIcon />}
+          value={today.restingHr}
+          format={String}
+        />
+        <Metric
+          hue="sleep"
           label="Sleep"
-          value={
-            today.sleepMinutes != null
-              ? `${Math.floor(today.sleepMinutes / 60)}h${String(today.sleepMinutes % 60).padStart(2, "0")}`
-              : "—"
-          }
+          icon={<MoonIcon />}
+          value={today.sleepMinutes}
+          format={fmtSleep}
         />
         <Metric
-          label="Dist"
-          value={today.distanceMi != null ? today.distanceMi.toFixed(1) : "—"}
-          unit={today.distanceMi != null ? "mi" : undefined}
+          hue="dist"
+          label="Distance"
+          icon={<DistanceIcon />}
+          value={today.distanceMi}
+          format={(mi) => `${mi.toFixed(1)} mi`}
         />
-        <Metric label="Active" value={today.activeMinutes != null ? String(today.activeMinutes) : "—"} />
+        <Metric
+          hue="active"
+          label="Active minutes"
+          icon={<ActiveIcon />}
+          value={today.activeMinutes}
+          format={(min) => `${min}m`}
+        />
       </div>
     </>
   );
 }
 
-function Metric({ label, value, unit }: { label: string; value: string; unit?: string }) {
+function Metric({
+  hue,
+  label,
+  icon,
+  value,
+  format,
+}: {
+  hue: string;
+  label: string;
+  icon: JSX.Element;
+  value: number | null;
+  format: (value: number) => string;
+}) {
   return (
-    <div className="m">
-      <div className="mv">
-        {value}
-        {unit && <span className="u">{unit}</span>}
-      </div>
-      <div className="ml">{label}</div>
-    </div>
-  );
-}
-
-function MiniRing({ pct, show, children }: { pct: number; show: boolean; children: ReactNode }) {
-  const R = 40;
-  const C = 2 * Math.PI * R;
-  const offset = C * (1 - Math.min(Math.max(pct, 0), 1));
-  return (
-    <div className="ring-wrap">
-      <svg width="96" height="96" viewBox="0 0 96 96">
-        <circle cx="48" cy="48" r={R} fill="none" stroke="var(--p-track)" strokeWidth="6" />
-        {show && (
-          <circle
-            cx="48"
-            cy="48"
-            r={R}
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="6"
-            strokeLinecap="round"
-            transform="rotate(-90 48 48)"
-            style={{ strokeDasharray: C, strokeDashoffset: offset }}
-          />
-        )}
-      </svg>
-      <div className="ring-num">{children}</div>
+    <div title={label}>
+      <span className={`hue-${hue}`}>{icon}</span>
+      <span className="sr-only">{label}</span>
+      {value === null ? "—" : format(value)}
     </div>
   );
 }

@@ -35,18 +35,18 @@ export function ErrorState({
             You authorized Stepwise, but this Google account has no Google Health data to read. Pick
             an account that's set up with Google Health — or link this one.
           </div>
-          <button className="sw-btn" onClick={onReconnect} disabled={busy}>
+          <button type="button" className="btn primary wide" onClick={onReconnect} disabled={busy}>
             {busy ? "Opening…" : "Use a different account"}
           </button>
           <div className="sw-link-row">
             <button
-              className="sw-link"
+              className="link"
               onClick={() => void openExternal(HEALTH_SETUP_URL)}
               disabled={busy}
             >
               Set up Google Health
             </button>
-            <button className="sw-link" onClick={onRetry} disabled={busy}>
+            <button className="link" onClick={onRetry} disabled={busy}>
               Try again
             </button>
           </div>
@@ -72,7 +72,7 @@ export function ErrorState({
             Your saved Google sign-in couldn't be read on this device — this can happen after an
             update or when moving to a new machine. Reconnect once to refresh access.
           </div>
-          <button className="sw-btn" onClick={onReconnect} disabled={busy}>
+          <button type="button" className="btn primary wide" onClick={onReconnect} disabled={busy}>
             {busy ? "Opening…" : "Reconnect Google Health"}
           </button>
         </div>
@@ -91,10 +91,10 @@ export function ErrorState({
           Stepwise is connected to Google, but the request for your activity failed. Retry below — if
           it keeps failing, reconnect to refresh access.
         </div>
-        <button className="sw-btn" onClick={onRetry} disabled={busy}>
+        <button type="button" className="btn primary wide" onClick={onRetry} disabled={busy}>
           {busy ? "Retrying…" : "Try again"}
         </button>
-        <button className="sw-link" onClick={onReconnect} disabled={busy}>
+        <button className="link" onClick={onReconnect} disabled={busy}>
           Reconnect Google Health
         </button>
         {error && <div className="sw-err-detail">{error}</div>}

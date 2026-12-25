@@ -17,12 +17,16 @@ export function ReconnectState({
         <div className="sw-empty-ico">
           <LinkSlash />
         </div>
-        <div className="sw-empty-title">Authorization expired</div>
-        <div className="sw-empty-body">
-          Stepwise lost access to Google Health. Reconnect to keep syncing steps from your Pixel.
+        <div className="sw-empty-title">
+          {detail ? "Reconnect Google Health" : "Connect Google Health"}
         </div>
-        <button className="sw-btn" onClick={onConnect} disabled={busy}>
-          {busy ? "Connecting…" : "Reconnect Google Health"}
+        <div className="sw-empty-body">
+          {detail
+            ? "Stepwise is signed out of your account. Sign in again to keep your steps up to date."
+            : "Sign in with the Google account your phone syncs to, and today's steps show up here."}
+        </div>
+        <button type="button" className="btn primary wide" onClick={onConnect} disabled={busy}>
+          {busy ? "Waiting for your browser…" : detail ? "Reconnect" : "Connect"}
         </button>
         {detail && <div className="sw-subnote">Last synced {detail}</div>}
         {error && <div className="sw-err">{error}</div>}

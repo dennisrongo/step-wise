@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauriReady } from "../tauriReady";
 import { getActiveMode } from "../activeMode";
 import { getGoal } from "../goal";
-import { REFRESH_MS } from "../refreshInterval";
+import { isLinux } from "../platform";
+import { REFRESH_MS, TRAY_REFRESH_MS } from "../refreshInterval";
 import { DEMO_STATUS, DEMO_WEEK } from "../mockData";
 import type { DaySummary, RefreshResult, SyncStatus, WeekSummary } from "../types";
 
@@ -32,6 +34,7 @@ export interface HealthApi {
   syncing: boolean;
   error: string | null;
   setSelected: (i: number) => void;
+  selectToday: () => void;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
   refreshNow: () => Promise<void>;
@@ -45,15 +48,14 @@ export interface HealthApi {
 export function useHealth(): HealthApi {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [week, setWeek] = useState<WeekSummary | null>(null);
-  const [selected, setSelected] = useState(0);
+  // By date, so a refresh doesn't move the selection; null follows today.
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const applyWeek = useCallback((w: WeekSummary) => {
     setWeek(w);
     setError(null);
-    const todayIdx = w.days.findIndex((d) => d.isToday);
-    setSelected(todayIdx >= 0 ? todayIdx : Math.max(0, w.days.length - 1));
   }, []);
 
   const loadWeek = useCallback(async () => {
@@ -156,6 +158,7 @@ export function useHealth(): HealthApi {
   // rather than focus: a hidden panel polls nothing, while an open one keeps
   // its numbers live even when you're working in another app. Also skips while
   // disconnected or a manual sync is already running.
+  // Linux also gets a slow tick while hidden, for the tray menu's numbers.
   const statusRef = useRef<SyncStatus | null>(null);
   const syncingRef = useRef(false);
   useEffect(() => {
@@ -166,15 +169,17 @@ export function useHealth(): HealthApi {
   }, [syncing]);
 
   useEffect(() => {
+    let lastRefresh = Date.now();
     const tick = async () => {
       if (syncingRef.current) return;
       if (statusRef.current?.state === "reconnect") return;
       if (isTauriReady()) {
         const visible = await getCurrentWindow().isVisible().catch(() => true);
-        if (!visible) return;
+        if (!visible && !(isLinux && Date.now() - lastRefresh >= TRAY_REFRESH_MS)) return;
       } else if (document.visibilityState !== "visible") {
         return;
       }
+      lastRefresh = Date.now();
       void refreshQuiet();
     };
 
@@ -204,13 +209,33 @@ export function useHealth(): HealthApi {
     };
   }, [refreshQuiet]);
 
+  // "Refresh now" in the tray menu.
+  useEffect(() => {
+    if (!isTauriReady()) return;
+    const un = listen("refresh-requested", () => {
+      if (statusRef.current?.state !== "reconnect") void refreshQuiet();
+    });
+    return () => {
+      void un.then((f) => f());
+    };
+  }, [refreshQuiet]);
+
   const applyGoal = useCallback((goal: number) => {
     setWeek((w) =>
       w ? { days: w.days.map((d) => (d.goal === goal ? d : { ...d, goal })) } : w,
     );
   }, []);
 
-  const selectedDay = week && week.days[selected] ? week.days[selected] : null;
+  const days = week?.days ?? [];
+  const picked = days.findIndex((d) => (selectedDate ? d.date === selectedDate : d.isToday));
+  const selected = picked >= 0 ? picked : Math.max(0, days.length - 1);
+  const selectedDay = days[selected] ?? null;
+
+  const setSelected = (i: number) => {
+    const day = days[i];
+    if (day) setSelectedDate(day.isToday ? null : day.date);
+  };
+  const selectToday = useCallback(() => setSelectedDate(null), []);
 
   return {
     status,
@@ -220,6 +245,7 @@ export function useHealth(): HealthApi {
     syncing,
     error,
     setSelected,
+    selectToday,
     connect,
     disconnect,
     refreshNow,

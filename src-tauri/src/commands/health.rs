@@ -10,6 +10,7 @@ use crate::encryption;
 use crate::health::{self, ActiveMode, DaySummary, HealthError, SyncStatus, WeekSummary};
 use crate::oauth;
 use crate::state::AppState;
+use crate::tray;
 
 // Space-separated scopes. activity_and_fitness covers steps, distance and active
 // minutes; resting HR needs health_metrics_and_measurements; sleep needs sleep.
@@ -116,23 +117,32 @@ async fn build_week(
     goal: u64,
 ) -> Result<WeekSummary, String> {
     let (demo, http, cid, csec, token) = gather(app, state).await?;
-    if demo {
-        return Ok(health::demo::week(goal));
-    }
-    let (cid, csec, token) = require(cid, csec, token)?;
-    health::google::fetch_week(&http, &cid, &csec, &token, active_mode, goal)
-        .await
-        .map_err(|e| {
-            // Surface the real reason in the console: this is what otherwise turns
-            // into a silent spinner in the UI.
-            tracing::error!("week summary fetch failed: {e}");
-            e.to_string()
-        })
+    let week = if demo {
+        health::demo::week(goal)
+    } else {
+        let (cid, csec, token) = require(cid, csec, token)?;
+        health::google::fetch_week(&http, &cid, &csec, &token, active_mode, goal)
+            .await
+            .map_err(|e| {
+                // Surface the real reason in the console: this is what otherwise
+                // turns into a silent spinner in the UI.
+                tracing::error!("week summary fetch failed: {e}");
+                e.to_string()
+            })?
+    };
+    tray::set_glance(app, Some(&week));
+    Ok(week)
 }
 
 #[tauri::command]
-pub async fn get_sync_status(state: State<'_, Mutex<AppState>>) -> Result<SyncStatus, String> {
+pub async fn get_sync_status(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+) -> Result<SyncStatus, String> {
     let st = state.lock().await;
+    if !st.connected() {
+        tray::set_glance(&app, None);
+    }
     Ok(status_from(&st))
 }
 
@@ -235,6 +245,9 @@ pub async fn disconnect(
     st.settings.google_refresh_token = None;
     st.needs_reconnect = false;
     st.settings.save(&app).map_err(|e| e.to_string())?;
+    if !st.connected() {
+        tray::set_glance(&app, None);
+    }
     Ok(status_from(&st))
 }
 

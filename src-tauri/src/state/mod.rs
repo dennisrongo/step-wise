@@ -43,4 +43,9 @@ impl AppState {
     pub fn connected(&self) -> bool {
         self.demo || self.settings.google_refresh_token.is_some()
     }
+
+    /// Whether the user has ever connected, even if that needs renewing now.
+    pub fn set_up(&self) -> bool {
+        self.connected() || self.settings.last_synced_at.is_some()
+    }
 }

@@ -2,15 +2,25 @@
 //! shows a compact glance popover. Both anchor to the tray icon and flip by
 //! platform — macOS menu bar at the top, Windows taskbar at the bottom. The
 //! hover/placement behavior is modeled on the agent-status widget.
+//!
+//! Linux trays (AppIndicator / StatusNotifierItem) report no clicks, no hover
+//! and no icon position: all they can do is show a menu. So there the menu
+//! carries the same features — "Open Stepwise" for the click, and today's
+//! numbers as its first lines for the hover glance.
+use std::sync::Mutex;
+
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Rect, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, Rect, WebviewWindow, Wry,
 };
-// Only the non-Windows window placement uses logical points.
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(target_os = "linux"))]
+use tauri::{PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+// Only the macOS window placement uses logical points.
+#[cfg(target_os = "macos")]
 use tauri::LogicalPosition;
+
+use crate::health::WeekSummary;
 
 const TRAY_ID: &str = "stepwise-tray";
 
@@ -21,12 +31,22 @@ const HOVER_LABEL: &str = "hover";
 /// Logical width of the hover window (card is 300 + 10px gutter each side for
 /// the popover's shadow). Height is fit to content by the frontend; the width
 /// stays fixed so the right-edge anchor under the icon holds.
+#[cfg(not(target_os = "linux"))]
 const HOVER_WIDTH: f64 = 320.0;
 
 pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Stepwise", true, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh", "Refresh now", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Stepwise", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&refresh, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &refresh, &separator, &quit])?;
+    #[cfg(target_os = "linux")]
+    glance::add_to(app, &menu)?;
+    app.manage(UpdateLine {
+        menu: menu.clone(),
+        item: MenuItem::with_id(app, "update", "", true, None::<&str>)?,
+        text: Mutex::new(None),
+    });
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Stepwise")
@@ -34,8 +54,17 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "quit" => app.exit(0),
+            "open" => {
+                hide_hover(app);
+                show_main(app, None);
+            }
+            "update" => {
+                hide_hover(app);
+                show_main(app, None);
+                let _ = app.emit("update-requested", ());
+            }
             "refresh" => {
-                let _ = app.emit("hover-show", ());
+                let _ = app.emit("refresh-requested", ());
             }
             _ => {}
         })
@@ -58,17 +87,20 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         });
 
-    // Monochrome footprint template glyph — macOS tints it to the menu bar
-    // (light/dark) and keeps the transparent background. Falls back to the app
-    // icon if PNG decoding ever fails.
-    let tray_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))
-        .ok()
-        .or_else(|| app.default_window_icon().cloned());
-    if let Some(icon) = tray_icon {
-        builder = builder.icon(icon).icon_as_template(true);
+    // macOS gets a monochrome footprint template glyph, which it tints to the
+    // menu bar. Nothing else does that, and a black glyph disappears on a dark
+    // taskbar or GNOME's top bar, so Windows and Linux get a colour one.
+    #[cfg(target_os = "macos")]
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"));
+    #[cfg(not(target_os = "macos"))]
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-color.png"));
+    if let Some(icon) = icon.ok().or_else(|| app.default_window_icon().cloned()) {
+        // Only macOS has template images; elsewhere this is a plain icon.
+        builder = builder.icon_templated(icon);
     }
     builder.build(app)?;
 
+    #[cfg(not(target_os = "linux"))]
     build_hover_window(app)?;
     Ok(())
 }
@@ -76,6 +108,7 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
 /// Pre-create the hover popover (hidden) so it's loaded and listening before the
 /// first hover. Borderless, transparent, non-focusing, always-on-top — a passive
 /// preview that never steals focus from whatever the user is doing.
+#[cfg(not(target_os = "linux"))]
 fn build_hover_window(app: &AppHandle) -> tauri::Result<()> {
     if app.get_webview_window(HOVER_LABEL).is_some() {
         return Ok(());
@@ -109,6 +142,16 @@ fn toggle_main(app: &AppHandle, rect: Option<Rect>) {
         let _ = win.hide();
         return;
     }
+    show_main(app, rect);
+}
+
+/// Open the panel and bring it to the front. Without a click's `rect` it goes to
+/// wherever the tray icon is.
+pub fn show_main(app: &AppHandle, rect: Option<Rect>) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    let rect = rect.or_else(|| app.tray_by_id(TRAY_ID)?.rect().ok()?);
     position(&win, rect);
     let _ = win.show();
     // macOS can re-place a window onto another monitor when it becomes visible;
@@ -152,6 +195,7 @@ fn hide_hover(app: &AppHandle) {
 
 /// Place a tray window relative to the icon. Anchor flips by platform; falls
 /// back to a monitor corner when there's no icon geometry.
+#[cfg(not(target_os = "linux"))]
 fn position(window: &WebviewWindow, rect: Option<Rect>) {
     let Some(rect) = rect else {
         place_fallback(window);
@@ -162,10 +206,66 @@ fn position(window: &WebviewWindow, rect: Option<Rect>) {
     place_window(window, pos.x, pos.y, size.width, size.height);
 }
 
+/// Linux: there is no icon geometry, but the panel is opened from the tray menu,
+/// so the pointer is next to the icon. Use the work-area corner nearest to it,
+/// wherever this desktop keeps its tray. (Wayland lets no app place its own
+/// windows; there the compositor decides, and the header can be dragged.)
+#[cfg(target_os = "linux")]
+fn position(window: &WebviewWindow, _rect: Option<Rect>) {
+    let cursor = window
+        .cursor_position()
+        .ok()
+        .map(|p| (p.x as i32, p.y as i32))
+        // What Wayland reports for "unknown".
+        .filter(|p| *p != (0, 0));
+    let monitor = cursor
+        .and_then(|(x, y)| window.monitor_from_point(x as f64, y as f64).ok()?)
+        .or_else(|| window.primary_monitor().ok()?)
+        .or_else(|| window.available_monitors().ok()?.into_iter().next());
+    let (Some(monitor), Some(config)) = (monitor, window.app_handle().config().app.windows.first())
+    else {
+        return;
+    };
+    // The configured size: GTK doesn't know the real one until after mapping.
+    let scale = monitor.scale_factor();
+    let size = (
+        (config.width * scale).round() as i32,
+        (config.height * scale).round() as i32,
+    );
+    let area = monitor.work_area();
+    let area = (
+        area.position.x,
+        area.position.y,
+        area.size.width as i32,
+        area.size.height as i32,
+    );
+    let (x, y) = nearest_corner(cursor, area, size);
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+/// Top-left position for a window of `size` in the corner of `area`
+/// (x, y, width, height) nearest to `cursor`; top-right when that's unknown.
+#[cfg(any(target_os = "linux", test))]
+fn nearest_corner(
+    cursor: Option<(i32, i32)>,
+    area: (i32, i32, i32, i32),
+    size: (i32, i32),
+) -> (i32, i32) {
+    let (x, y, w, h) = area;
+    let (left, bottom) = match cursor {
+        Some((cx, cy)) => (cx < x + w / 2, cy > y + h / 2),
+        None => (false, false),
+    };
+    (
+        if left { x } else { x + (w - size.0).max(0) },
+        if bottom { y + (h - size.1).max(0) } else { y },
+    )
+}
+
 /// macOS: hang the window off the menu-bar icon — top edge just below the menu
 /// bar, right edge aligned with the icon's right edge so it extends down-left.
 /// Math in logical points (uniform across mixed-DPI displays).
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 fn place_window(window: &WebviewWindow, icon_x: f64, icon_y: f64, icon_w: f64, icon_h: f64) {
     let Some(scale) = icon_display_scale(window, icon_x, icon_y) else {
         place_fallback(window);
@@ -207,7 +307,7 @@ fn icon_monitor(window: &WebviewWindow, phys_x: f64, phys_y: f64) -> Option<taur
 /// Scale factor of the display the tray icon sits on, resolved by reinterpreting
 /// the physical icon coordinate in each monitor's scale and picking the monitor
 /// where the icon sits closest to the right edge (where menu-bar icons live).
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 fn icon_display_scale(window: &WebviewWindow, phys_x: f64, phys_y: f64) -> Option<f64> {
     let mut best: Option<(f64, f64)> = None;
     for m in window.available_monitors().ok()? {
@@ -230,6 +330,7 @@ fn icon_display_scale(window: &WebviewWindow, phys_x: f64, phys_y: f64) -> Optio
 
 /// Corner fallback when there's no icon geometry (menu-driven open, or a failed
 /// scale lookup): top-right on macOS, bottom-right above the taskbar on Windows.
+#[cfg(not(target_os = "linux"))]
 fn place_fallback(window: &WebviewWindow) {
     if let Ok(Some(monitor)) = window.primary_monitor() {
         let scale = monitor.scale_factor();
@@ -245,5 +346,174 @@ fn place_fallback(window: &WebviewWindow) {
         #[cfg(not(target_os = "windows"))]
         let y = (28.0 * scale) as i32;
         let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+/// The menu's line about a new version. It is only in there while there is one.
+struct UpdateLine {
+    menu: Menu<Wry>,
+    item: MenuItem<Wry>,
+    text: Mutex<Option<String>>,
+}
+
+pub fn set_update(app: &AppHandle, text: Option<String>) {
+    let line = app.state::<UpdateLine>();
+    let mut shown = line.text.lock().unwrap();
+    if *shown == text {
+        return;
+    }
+    let result = match (&*shown, &text) {
+        (_, None) => line.menu.remove(&line.item),
+        (Some(_), Some(text)) => line.item.set_text(text),
+        // Above the separator and "Quit" at the end.
+        (None, Some(text)) => line.item.set_text(text).and_then(|()| {
+            let end = line.menu.items()?.len();
+            line.menu.insert(&line.item, end.saturating_sub(2))
+        }),
+    };
+    match result {
+        Ok(()) => *shown = text,
+        Err(e) => tracing::warn!("failed to show the update in the tray menu: {e}"),
+    }
+}
+
+/// Tell the tray menu about a freshly fetched week, or that there's no account
+/// (`None`). Only Linux shows it; the hover popover does this job elsewhere.
+pub fn set_glance(app: &AppHandle, week: Option<&WeekSummary>) {
+    #[cfg(target_os = "linux")]
+    glance::update(app, week);
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, week);
+}
+
+/// Today's numbers as the first two lines of the Linux tray menu.
+#[cfg(any(target_os = "linux", test))]
+mod glance {
+    use crate::health::{DaySummary, WeekSummary};
+
+    #[cfg(target_os = "linux")]
+    use tauri::{
+        menu::{Menu, MenuItem, PredefinedMenuItem},
+        AppHandle, Manager, Wry,
+    };
+
+    #[cfg(target_os = "linux")]
+    struct Lines {
+        steps: MenuItem<Wry>,
+        synced: MenuItem<Wry>,
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn add_to(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
+        let steps = MenuItem::with_id(app, "glance-steps", "Stepwise", false, None::<&str>)?;
+        let synced =
+            MenuItem::with_id(app, "glance-synced", "Not synced yet", false, None::<&str>)?;
+        let separator = PredefinedMenuItem::separator(app)?;
+        menu.prepend_items(&[&steps, &synced, &separator])?;
+        app.manage(Lines { steps, synced });
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn update(app: &AppHandle, week: Option<&WeekSummary>) {
+        let Some(lines) = app.try_state::<Lines>() else {
+            return;
+        };
+        let now = chrono::Local::now().format("%-I:%M %p").to_string();
+        let [steps, synced] = text(week, &now);
+        let _ = lines.steps.set_text(steps);
+        let _ = lines.synced.set_text(synced);
+    }
+
+    /// The menu can't refresh as it opens, so it gives the clock time of the
+    /// sync: "3 min ago" would quietly become untrue.
+    fn text(week: Option<&WeekSummary>, now: &str) -> [String; 2] {
+        let Some(week) = week else {
+            return [
+                "Not connected".to_string(),
+                "Open Stepwise to connect Google Health".to_string(),
+            ];
+        };
+        let steps = match week.days.iter().find(|d| d.is_today) {
+            Some(today) => today_text(today),
+            None => "No steps yet today".to_string(),
+        };
+        [steps, format!("Synced at {now}")]
+    }
+
+    fn today_text(day: &DaySummary) -> String {
+        if day.steps == 0 {
+            return "No steps yet today".to_string();
+        }
+        let steps = thousands(day.steps);
+        match day.goal.saturating_sub(day.steps) {
+            0 => format!("{steps} steps · goal reached"),
+            left => format!("{steps} steps · {} to go", thousands(left)),
+        }
+    }
+
+    fn thousands(n: u64) -> String {
+        let digits = n.to_string();
+        let mut out = String::new();
+        for (i, c) in digits.chars().enumerate() {
+            if i > 0 && (digits.len() - i) % 3 == 0 {
+                out.push(',');
+            }
+            out.push(c);
+        }
+        out
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::health::demo;
+
+        #[test]
+        fn shows_today_against_the_goal() {
+            let [steps, synced] = text(Some(&demo::week(10_000)), "2:14 PM");
+            assert_eq!(steps, "8,427 steps · 1,573 to go");
+            assert_eq!(synced, "Synced at 2:14 PM");
+            let [steps, _] = text(Some(&demo::week(8_000)), "2:14 PM");
+            assert_eq!(steps, "8,427 steps · goal reached");
+        }
+
+        #[test]
+        fn never_invents_numbers() {
+            assert_eq!(text(None, "2:14 PM")[0], "Not connected");
+            let mut week = demo::week(10_000);
+            week.days.last_mut().unwrap().steps = 0;
+            assert_eq!(text(Some(&week), "2:14 PM")[0], "No steps yet today");
+        }
+
+        #[test]
+        fn groups_thousands() {
+            assert_eq!(thousands(999), "999");
+            assert_eq!(thousands(1_000), "1,000");
+            assert_eq!(thousands(1_234_567), "1,234,567");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nearest_corner;
+
+    #[test]
+    fn opens_in_the_corner_nearest_the_tray() {
+        // 1920x1080 with a 32px top bar; and a second monitor to its right.
+        let area = (0, 32, 1920, 1048);
+        let size = (380, 660);
+        assert_eq!(nearest_corner(Some((1800, 10)), area, size), (1540, 32));
+        assert_eq!(nearest_corner(Some((1800, 1070)), area, size), (1540, 420));
+        assert_eq!(nearest_corner(Some((20, 1070)), area, size), (0, 420));
+        assert_eq!(nearest_corner(None, area, size), (1540, 32));
+        let right = (1920, 0, 1280, 1024);
+        assert_eq!(nearest_corner(Some((3100, 5)), right, size), (2820, 0));
+    }
+
+    #[test]
+    fn stays_on_screen_when_the_work_area_is_too_small() {
+        assert_eq!(nearest_corner(None, (0, 0, 300, 400), (380, 660)), (0, 0));
     }
 }

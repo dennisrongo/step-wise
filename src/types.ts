@@ -47,3 +47,28 @@ export interface RefreshResult {
   status: SyncStatus;
   week: WeekSummary;
 }
+
+// Mirrors src-tauri/src/notes.rs and update.rs.
+
+/** What's new in a version. Plain text: it may come from the internet. */
+export interface Notes {
+  summary: string;
+  sections: { name: string; items: { title: string; text: string }[] }[];
+}
+
+export type UpdateProblem = "offline" | "damaged" | "refused" | "loose" | "failed";
+
+export interface UpdateStatus {
+  phase: "none" | "found" | "downloading" | "ready" | "installing";
+  /** The new version and what's in it; empty while phase is "none". */
+  version: string;
+  notes: Notes;
+  percent: number;
+  problem: UpdateProblem | null;
+  /** Not shown yet: open it by itself, once per version. */
+  offer: boolean;
+  /** The first start of this version. */
+  updated: boolean;
+  /** Installing asks for the user's password (Linux packages). */
+  asksPassword: boolean;
+}

@@ -1,52 +1,57 @@
-/* macOS-native tokens. Follows system appearance by default; a [data-theme]
-   attribute on <html> overrides it (for a future manual toggle). System Blue is
-   the only accent — reserved for progress + active states. */
+/* Design tokens. Follows the system appearance; theme.ts resolves the user's
+   choice to [data-theme] on <html> before first paint. Blue comes from the app
+   icon and is reserved for progress, selection and actions. The four metric
+   hues only ever colour that metric's glyph. */
 :root,
 :root[data-theme="light"] {
-  --sf: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
-    "Helvetica Neue", system-ui, sans-serif;
+  color-scheme: light;
+  --sf: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text",
+    "Segoe UI", "Adwaita Sans", Inter, Cantarell, "Noto Sans", Ubuntu, sans-serif;
+  /* Numerals: SF Rounded on macOS, each system's display cut elsewhere. */
+  --sf-num: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", var(--sf);
 
-  --p-bg: #fbfbfd;
-  --p-bg-2: #f1f1f4;
-  --p-fg: #1d1d1f;
-  --p-muted: #86868b;
-  --p-faint: #c7c7cc;
-  --p-border: rgba(0, 0, 0, 0.08);
-  --p-track: #e6e6ea;
-  --accent: #007aff;
-  --good: #34c759;
-  --bad: #ff3b30;
-  --warn: #ff9f0a;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --p-bg: #242426;
-    --p-bg-2: #2e2e31;
-    --p-fg: #f5f5f7;
-    --p-muted: #98989d;
-    --p-faint: #56565a;
-    --p-border: rgba(255, 255, 255, 0.1);
-    --p-track: #3a3a3c;
-    --accent: #0a84ff;
-    --good: #30d158;
-    --bad: #ff453a;
-    --warn: #ff9f0a;
-  }
+  --bg: #f2f4f7;
+  --surface: #ffffff;
+  --sunken: #e9ecf1;
+  --hover: rgba(18, 28, 45, 0.06);
+  --fg: #12171f;
+  --muted: #59626f;
+  --border: rgba(18, 28, 45, 0.09);
+  --track: #dfe4eb;
+  --accent: #0b66e8;
+  --accent-soft: #a9cbfa;
+  --on-accent: #ffffff;
+  --good: #167a3a;
+  --bad: #c2352b;
+  --warn: #e08600;
+  --live: #22a652;
+  --hue-hr: #dd3560;
+  --hue-sleep: #6554d9;
+  --hue-dist: #0b8574;
+  --hue-active: #cf5f0c;
 }
 
 :root[data-theme="dark"] {
-  --p-bg: #242426;
-  --p-bg-2: #2e2e31;
-  --p-fg: #f5f5f7;
-  --p-muted: #98989d;
-  --p-faint: #56565a;
-  --p-border: rgba(255, 255, 255, 0.1);
-  --p-track: #3a3a3c;
-  --accent: #0a84ff;
-  --good: #30d158;
-  --bad: #ff453a;
-  --warn: #ff9f0a;
+  color-scheme: dark;
+  --bg: #14171c;
+  --surface: #1e2229;
+  --sunken: #14171c;
+  --hover: rgba(255, 255, 255, 0.08);
+  --fg: #f1f4f8;
+  --muted: #a0a9b6;
+  --border: rgba(255, 255, 255, 0.09);
+  --track: #333a45;
+  --accent: #58a6ff;
+  --accent-soft: #2f5586;
+  --on-accent: #071a33;
+  --good: #57d182;
+  --bad: #ff8379;
+  --warn: #ffb03a;
+  --live: #57d182;
+  --hue-hr: #ff7899;
+  --hue-sleep: #a497ff;
+  --hue-dist: #4fd3bf;
+  --hue-active: #ffa15c;
 }
 
 * {
@@ -61,16 +66,19 @@ body,
   height: 100%;
 }
 
-/* The Tauri window is transparent; the panel is the only opaque surface, so it
-   reads as a floating macOS popover with its own shadow + rounded corners. */
+/* The Tauri window is transparent on macOS and Linux; the panel is the only
+   opaque surface, so it reads as a floating popover with its own shadow. */
 body {
   background: transparent;
   font-family: var(--sf);
+  font-size: 13px;
+  line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: var(--p-fg);
+  color: var(--fg);
   overflow: hidden;
   user-select: none;
+  -webkit-user-select: none;
   cursor: default;
 }
 
@@ -78,5 +86,38 @@ body {
    tauri.windows.conf.json + tray.rs), so the body matches the panel surface —
    no transparent margin, and no white WebView2 flash on launch. */
 html.win body {
-  background: var(--p-bg);
+  background: var(--bg);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

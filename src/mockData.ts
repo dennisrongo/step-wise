@@ -1,6 +1,14 @@
 // Realistic placeholder data used for browser previews (no Tauri) and mirrored
 // by the Rust DemoSource so the "Connected" design looks identical either way.
-import type { DaySummary, HourBucket, SyncStatus, WeekSummary } from "./types";
+import { version } from "../package.json";
+import type {
+  DaySummary,
+  HourBucket,
+  Notes,
+  SyncStatus,
+  UpdateStatus,
+  WeekSummary,
+} from "./types";
 import { getGoal } from "./goal";
 
 const CURRENT_HOUR = 14; // 2 PM
@@ -76,4 +84,48 @@ export const DEMO_STATUS: SyncStatus = {
   demo: true,
   lastSyncedLabel: "3 min ago",
   lastSyncedDetail: null,
+};
+
+// Browser preview only. `?version=` lets docs/shots show an older app that is
+// offered this version.
+export const DEMO_VERSION = new URLSearchParams(location.search).get("version") ?? version;
+
+export const DEMO_NOTES: Notes = {
+  summary: "A clearer panel, a version for Linux, and updates that come to you.",
+  sections: [
+    {
+      name: "New",
+      items: [
+        {
+          title: "Updates in the app",
+          text: "Stepwise looks for new versions by itself, shows what's new and installs one when you say so.",
+        },
+        {
+          title: "Linux",
+          text: "the same panel as a .deb or an AppImage, with today's steps in the tray menu.",
+        },
+        { title: "Launch at login", text: "it starts quietly in the tray when you sign in." },
+      ],
+    },
+    {
+      name: "Improved",
+      items: [
+        {
+          title: "A new look",
+          text: "steps, the hours of your day, four metrics and the last week, easier to read in light and in dark.",
+        },
+      ],
+    },
+  ],
+};
+
+export const DEMO_UPDATE: UpdateStatus = {
+  phase: "found",
+  version,
+  notes: DEMO_NOTES,
+  percent: 0,
+  problem: null,
+  offer: false,
+  updated: false,
+  asksPassword: false,
 };

@@ -28,6 +28,10 @@ pub fn load_json<T: DeserializeOwned>(path: &PathBuf) -> Result<Option<T>, Strin
 
 pub fn save_json<T: Serialize>(path: &PathBuf, value: &T) -> Result<(), String> {
     let raw = serde_json::to_string_pretty(value).into_string()?;
-    std::fs::write(path, raw).into_string()?;
+    // In two steps, so that the app ending halfway (as an update on Windows ends
+    // it) can't leave a cut-off file behind.
+    let half = path.with_extension("json.part");
+    std::fs::write(&half, raw).into_string()?;
+    std::fs::rename(&half, path).into_string()?;
     Ok(())
 }

@@ -1,10 +1,10 @@
 [package]
 name = "stepwise"
-version = "0.2.0"
-description = "Stepwise — a calm macOS menu-bar health dashboard."
+version = "0.3.0"
+description = "Stepwise — a calm menu-bar and tray health dashboard."
 authors = ["Dennis Rongo"]
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.90"
 
 [lib]
 name = "stepwise_lib"
@@ -19,8 +19,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-single-instance = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
+tauri-plugin-updater = "2.14"
 tauri-plugin-autostart = "2"
 
 serde = { version = "1", features = ["derive"] }
