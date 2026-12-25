@@ -275,7 +275,7 @@ const systems = {
         data: [path.join(process.env.APPDATA, ID), path.join(process.env.LOCALAPPDATA, ID)],
         install: () => run(made(OLD, "-setup.exe"), ["/S"]),
         start: () => launch(app),
-        version: () => powershell(`(Get-Item '${app}').VersionInfo.ProductVersion`),
+        version: () => powershell(`(Get-Item '${app}' -ErrorAction SilentlyContinue).VersionInfo.ProductVersion`),
         processes: () =>
           powershell(`(Get-Process ${PROGRAM} -ErrorAction SilentlyContinue).Id -join ' '`)
             .split(" ")
