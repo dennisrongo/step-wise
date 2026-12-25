@@ -2,7 +2,7 @@
 // with real packages made by the real release script. The test app has a name, an
 // id and a key of its own, so an installed Stepwise isn't touched.
 //
-//   node scripts/try-update.mjs
+//   node scripts/try-update.mjs [how often to repeat the update]
 //
 // Windows: as is. macOS: needs APPLE_SIGNING_IDENTITY and APPLE_KEYCHAIN_PROFILE
 // in the environment, and sends both versions to Apple. Linux: tries the .deb and
@@ -18,6 +18,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -240,6 +241,17 @@ const pgrep = () => {
     return [];
   }
 };
+// An AppImage has a second process that keeps its file mounted. The new version
+// inherits the old one's, which therefore ends only when Stepwise is closed. So this
+// goes by the program that runs, not by the command line.
+const apps = () =>
+  readdirSync("/proc").filter((id) => {
+    try {
+      return /^\d+$/.test(id) && path.basename(readlinkSync(`/proc/${id}/exe`)).startsWith(PROGRAM);
+    } catch {
+      return false;
+    }
+  });
 const stop = () => {
   try {
     run("pkill", ["-x", PROGRAM]);
@@ -269,10 +281,13 @@ const systems = {
             .split(" ")
             .filter(Boolean),
         // An uninstaller that meets a closing app gives up without a word. It
-        // leaves the installer's own note and the entry for starting at login.
+        // leaves the installer's own note and the entry for starting at login. The
+        // web view closes last, and holds the app's data until then.
         remove: () =>
           powershell(`$app = Get-Process ${PROGRAM} -ErrorAction SilentlyContinue
             if ($app) { $app | Stop-Process -Force; $app | Wait-Process -Timeout 20 }
+            Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' and CommandLine like '%${ID}%'" |
+              ForEach-Object { Wait-Process -Id $_.ProcessId -Timeout 20 -ErrorAction SilentlyContinue }
             if (Test-Path '${folder}\\uninstall.exe') { Start-Process -Wait '${folder}\\uninstall.exe' -ArgumentList /S }
             Remove-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' ${NAME} -ErrorAction SilentlyContinue
             Remove-Item 'HKCU:\\Software\\dennisrongo\\${NAME}' -Recurse -ErrorAction SilentlyContinue
@@ -334,7 +349,7 @@ const systems = {
         install: () => run("sudo", ["dpkg", "-i", made(OLD, ".deb")]),
         start: () => launch(`/usr/bin/${PROGRAM}`),
         version: () => run("dpkg-query", ["-W", "-f", "${Version}", "stepwise-trial"]),
-        processes: pgrep,
+        processes: apps,
         genuine: () => run("dpkg", ["--verify", "stepwise-trial"]) === "",
         remove: () => {
           stop();
@@ -352,7 +367,7 @@ const systems = {
         start: () => launch(image),
         version: () =>
           readFileSync(image).equals(readFileSync(made(NEW, ".AppImage"))) ? NEW : OLD,
-        processes: pgrep,
+        processes: apps,
         remove: () => {
           stop();
           rmSync(image, { force: true });
@@ -443,7 +458,9 @@ try {
   }
   build(NEW);
   await new Promise((done) => server.listen(PORT, "127.0.0.1", done));
-  for (const it of systems) await trial(it);
+  for (let i = 0; i < (Number(process.argv[2]) || 1); i++) {
+    for (const it of systems) await trial(it);
+  }
   if (process.platform === "linux") await refusal(systems[0]);
 } catch (e) {
   failed++;
