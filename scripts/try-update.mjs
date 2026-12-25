@@ -4,9 +4,10 @@
 //
 //   node scripts/try-update.mjs
 //
-// Windows: as is. macOS: needs APPLE_SIGNING_IDENTITY and APPLE_KEYCHAIN_PROFILE,
-// and sends both versions to Apple. Linux: tries the .deb and the AppImage. It
-// needs a screen, and an account that may install packages without a password.
+// Windows: as is. macOS: needs APPLE_SIGNING_IDENTITY and APPLE_KEYCHAIN_PROFILE
+// in the environment, and sends both versions to Apple. Linux: tries the .deb and
+// the AppImage. It needs a screen, and an account that may install packages
+// without a password.
 import { execFileSync, spawn } from "node:child_process";
 import {
   chmodSync,
@@ -224,8 +225,13 @@ const packages = () =>
     .filter((d) => d.isDirectory())
     .flatMap((d) => readdirSync(path.join(bundles, d.name)).map((f) => path.join(bundles, d.name, f)))
     .filter((f) => path.basename(f).startsWith(NAME) || path.basename(f).startsWith(PROGRAM));
-const made = (version, end) =>
-  packages().find((f) => path.basename(f).includes(`_${version}_`) && f.endsWith(end));
+// Building the next version empties some of the folders (dmg), so the first
+// version's packages are put aside.
+const aside = path.join(temp, "old");
+const made = (version, end) => {
+  const all = version === OLD ? readdirSync(aside).map((f) => path.join(aside, f)) : packages();
+  return all.find((f) => path.basename(f).includes(`_${version}_`) && f.endsWith(end));
+};
 
 const pgrep = () => {
   try {
@@ -411,7 +417,12 @@ async function trial(it) {
 
 try {
   makeCopy();
-  for (const version of [OLD, NEW]) build(version);
+  build(OLD);
+  mkdirSync(aside);
+  for (const f of packages().filter((f) => path.basename(f).includes(`_${OLD}_`) && !f.endsWith(".sig"))) {
+    cpSync(f, path.join(aside, path.basename(f)), { recursive: true });
+  }
+  build(NEW);
   await new Promise((done) => server.listen(PORT, "127.0.0.1", done));
   for (const it of systems) await trial(it);
 } catch (e) {
