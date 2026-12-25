@@ -151,6 +151,14 @@ section.alt { background: var(--bg-soft); }
 .card h3 { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
 .card p { margin: 0; color: var(--muted); font-size: 15px; }
 
+/* ---- more screenshots ---- */
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+@media (max-width: 820px) { .shots { grid-template-columns: 1fr; max-width: 420px; margin: 0 auto; } }
+.shots figure { margin: 0; }
+.shots img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+.shots figcaption { margin-top: 14px; color: var(--muted); font-size: 15px; }
+.shots strong { color: var(--fg); }
+
 /* ---- privacy strip ---- */
 .assure { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 @media (max-width: 820px) { .assure { grid-template-columns: 1fr; } }

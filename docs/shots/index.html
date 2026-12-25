@@ -1,0 +1,66 @@
+<!doctype html>
+<!--
+  Source of docs/screenshots/*.png: the real app with its demo data.
+    npm run build, serve the repo root over http, open docs/shots/index.html#<name>
+    and capture it at device scale 2:
+      #dashboard            1280x760
+      #glance #update #settings   480x760
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { margin: 0; }
+      body {
+        height: 760px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 56px;
+        background:
+          radial-gradient(70% 60% at 12% 0%, #bfe0ff 0%, transparent 70%),
+          radial-gradient(70% 70% at 100% 100%, #5f8fe8 0%, transparent 70%),
+          linear-gradient(160deg, #dcebfb 0%, #9dbdf0 100%);
+      }
+      body.column { flex-direction: column; gap: 24px; }
+      iframe { width: 380px; height: 660px; border: 0; color-scheme: light; }
+      iframe.glance { width: 320px; height: 238px; }
+      /* Must match the page inside, or its transparent margin turns black. */
+      iframe[data-theme="dark"] { color-scheme: dark; }
+    </style>
+  </head>
+  <body>
+    <script>
+      const { frames, press = [], page = "", kind = "" } = {
+        dashboard: { frames: ["light", "dark"] },
+        glance: { frames: ["light", "dark"], page: "?window=hover", kind: "glance" },
+        // The version before this one, which is offered this one.
+        update: { frames: ["light"], page: "?version=0.2.0", press: ["Settings", "Check for updates"] },
+        settings: { frames: ["dark"], press: ["Settings"] },
+      }[location.hash.slice(1) || "dashboard"];
+
+      if (kind) document.body.className = "column";
+      for (const theme of frames) {
+        const frame = document.createElement("iframe");
+        frame.className = kind;
+        frame.dataset.theme = theme;
+        frame.src = `../../dist/index.html${page}`;
+        frame.addEventListener("load", async () => {
+          const doc = frame.contentDocument;
+          doc.documentElement.dataset.theme = theme;
+          // Always the floating look, also when captured on Windows.
+          doc.documentElement.classList.remove("win");
+          for (const name of press) {
+            let button;
+            while (!button) {
+              await new Promise((done) => setTimeout(done, 50));
+              button = [...doc.querySelectorAll("button")].find((b) => [b.textContent, b.ariaLabel].includes(name));
+            }
+            button.click();
+          }
+        });
+        document.body.append(frame);
+      }
+    </script>
+  </body>
+</html>
