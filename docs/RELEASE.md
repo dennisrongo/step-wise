@@ -271,6 +271,11 @@ auto-update payload with the **same** Tauri updater key, and merges a
    ```
    Expect `['darwin-aarch64','darwin-x86_64','windows-x86_64']`.
 
+`src-tauri/windows/hooks.nsh` makes the installer wait until the old program is really
+gone. Without it about one update in ten stopped with *"Error opening file for writing"*
+or gave up, because the installer starts while Stepwise is still quitting. After changing
+it, repeat the update several times: `node scripts/try-update.mjs 8`.
+
 The script **refuses** to run if `updater/latest.json` isn't already at this
 version or the `v<VERSION>` release doesn't exist — that guard is what prevents a
 Windows build from publishing a manifest that drops the Mac's signatures.
