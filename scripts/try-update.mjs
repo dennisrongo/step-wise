@@ -249,8 +249,8 @@ const stop = () => {
 };
 // Without Google an app doesn't look for updates, so it starts with demo data.
 const env = { ...process.env, STEPWISE_DEMO: "1" };
-const launch = (program) =>
-  spawn(program, ["--autostart"], { cwd: temp, env, detached: true, stdio: "ignore" }).unref();
+const launch = (program, more) =>
+  spawn(program, ["--autostart"], { cwd: temp, env: { ...env, ...more }, detached: true, stdio: "ignore" }).unref();
 
 const systems = {
   win32: () => {
@@ -332,7 +332,7 @@ const systems = {
         app: `/usr/bin/${PROGRAM}`,
         data,
         install: () => run("sudo", ["dpkg", "-i", made(OLD, ".deb")]),
-        start: () => launch(PROGRAM),
+        start: () => launch(`/usr/bin/${PROGRAM}`),
         version: () => run("dpkg-query", ["-W", "-f", "${Version}", "stepwise-trial"]),
         processes: pgrep,
         genuine: () => run("dpkg", ["--verify", "stepwise-trial"]) === "",
@@ -397,6 +397,7 @@ async function trial(it) {
     await check("it offers the new version and says what is new in it", () => said(OLD, "offered").includes(`A point of ${NEW}`), 60_000);
     await check("it fetched the update", () => fetched.some((f) => f !== "/latest.json"), 60_000);
     await check(`${NEW} is in its place`, () => it.version() === NEW, 120_000);
+    await check("the new version has started", () => it.processes().some((id) => !before.includes(id)), 120_000);
     await check("it says that it was updated, and what is new", () => said(NEW, "updated").includes(`A point of ${NEW}`), 120_000);
     await check("the old one is gone", () => {
       const now = it.processes();
@@ -415,6 +416,24 @@ async function trial(it) {
   }
 }
 
+// A Linux package needs the user's password. This user doesn't give it.
+async function refusal(it) {
+  console.log(`\nUpdating from ${it.kind}, without permission`);
+  heard = [];
+  const no = path.join(temp, "no");
+  mkdirSync(no);
+  for (const name of ["sudo", "pkexec"]) writeFileSync(path.join(no, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  try {
+    it.install();
+    launch(`/usr/bin/${PROGRAM}`, { PATH: `${no}:${env.PATH}` });
+    await check("it says that it needs permission", () => said(OLD, "refused").includes("permission"), 120_000);
+    await check(`${OLD} still runs`, () => it.version() === OLD && it.processes().length > 0);
+  } finally {
+    it.remove();
+    for (const folder of it.data) rmSync(folder, again);
+  }
+}
+
 try {
   makeCopy();
   build(OLD);
@@ -425,6 +444,7 @@ try {
   build(NEW);
   await new Promise((done) => server.listen(PORT, "127.0.0.1", done));
   for (const it of systems) await trial(it);
+  if (process.platform === "linux") await refusal(systems[0]);
 } catch (e) {
   failed++;
   console.log(`FAIL  ${e.stack}`);
