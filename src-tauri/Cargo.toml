@@ -54,7 +54,11 @@ winreg = "0.55"
 tempfile = "3"
 
 [profile.dev]
+debug = "line-tables-only"
 opt-level = 1
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.release]
 opt-level = 3
